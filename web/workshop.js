@@ -5,7 +5,7 @@ import { estimateFixtures, fixturesSheet } from '../proof/fixtures.js';
 import { arrangeLocationTags, locationTagPreview, locationTags } from '../proof/location-tags.js';
 import { ticketSheet } from '../proof/ticket-sheet.js';
 import { ticketCsv } from '../projects/tickets.js';
-import { inspect } from '../projects/workspace.js';
+import { inspect, locate } from '../projects/workspace.js';
 import { InvalidProject, validateProject } from '../venue/model.js';
 
 function version(active, request) {
@@ -29,6 +29,12 @@ export function workshopHandler({ store, tickets, json, send, requestBody }) {
       send(response, 200, 'text/html', patrolSheet(validateProject(project), patrol, info), {
         'content-disposition': 'attachment; filename="signsplit-patrol-sheet.html"',
       });
+      return true;
+    }
+    if (method === 'POST' && path === '/api/locate') {
+      const { project, ref } = await requestBody(request);
+      const result = locate(project, ref);
+      json(response, 200, result);
       return true;
     }
     if (method === 'POST' && path === '/api/plate-summary') {

@@ -1,4 +1,5 @@
 import { findComponents, pathBetween, routeChoices, workMap } from '../venue/concourse.js';
+import { rowRef } from '../proof/reference.js';
 
 export function planPatrol(project, input) {
   const options = routeChoices(project, input);
@@ -62,7 +63,8 @@ export function tabulateFindings(project, audit, layout) {
     for (const row of focused.values()) {
       if (!signs.has(row.signId)) continue;
       const rows = touched.get(row.signId) ?? [];
-      rows.push({ side: row.side, row: row.rowId, heading: row.copy.zh, exit: points.get(row.next) });
+      rows.push({ side: row.side, row: row.rowId, ref: rowRef(row.signId, row.side, row.rowId),
+        heading: row.copy.zh, exit: points.get(row.next) });
       touched.set(row.signId, rows);
     }
     for (const [id, rows] of touched) {
@@ -75,7 +77,8 @@ export function tabulateFindings(project, audit, layout) {
   for (const face of layout) {
     const tallyRow = tally.get(face.signId);
     if (!tallyRow) continue;
-    const warnings = face.rows.flatMap(row => row.violations.map(issue => ({ issue, name: row.copy.zh, row: row.id })));
+    const warnings = face.rows.flatMap(row => row.violations.map(issue =>
+      ({ issue, name: row.copy.zh, row: row.id, ref: row.ref })));
     tallyRow.plates.push({ side: face.side, warnings,
       width: face.width, height: face.height, textRoom: face.copyWidth, rows: face.rows.length });
     tallyRow.pressure += warnings.length;

@@ -77,3 +77,12 @@ input, select { min-width: 0; width: 100%; background: white; padding: 3px 7px; 
   .product { display: none; }
   .line-grid, #trace-form { grid-template-columns: 1fr 1fr; }
 }
+#ref-form { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 7px; margin-top: 8px; }
+#ref-status { min-height: 1.4em; margin: 6px 0 0; }
+#ref-status[data-error="true"] { color: #9a2e25; }
+.row-ref { align-self: end; padding: 3px 6px; border-radius: 5px; background: #e1e9df; color: #3a564a;
+  font: .76rem/1.4 ui-monospace, "SFMono-Regular", Consolas, monospace; white-space: nowrap; justify-self: start; }
+.trace-ref { margin-right: 5px; padding: 1px 5px; border-radius: 4px; background: #e1e9df; color: #3a564a;
+  font: .76rem/1.4 ui-monospace, "SFMono-Regular", Consolas, monospace; }
+#trace li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px; }
+#trace li > span:last-of-type, #trace li > span { flex: 1 1 12em; }

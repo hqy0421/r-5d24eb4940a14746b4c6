@@ -73,6 +73,11 @@
           <label>去哪里<select id="trace-to"></select></label>
           <button type="submit" class="outline" id="trace-button">重演</button>
         </form>
+        <form id="ref-form">
+          <label>校样引用<input id="ref-input" type="text" placeholder="A-03/A#a-studio" autocomplete="off"></label>
+          <button type="submit" class="outline" id="ref-button">定位引用</button>
+        </form>
+        <p class="subtle" id="ref-status"></p>
         <div id="trace"></div>
         <ul id="findings" aria-label="整组导向问题"></ul>
       </section>

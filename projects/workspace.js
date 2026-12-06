@@ -3,6 +3,7 @@ import { dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { auditGroup, traceRoute } from '../audit/walk.js';
 import { printSheet, signProofs } from '../proof/layout.js';
+import { resolveRowRef, rowRef } from '../proof/reference.js';
 import { validateProject } from '../venue/model.js';
 
 export class RevisionConflict extends Error {
@@ -58,6 +59,19 @@ export function inspect(project, start) {
   validateProject(project);
   return { audit: auditGroup(project), proofs: signProofs(project), trace: start ? traceRoute(project, start) : null };
 }
+
+/**
+ * Turn a 校样引用 (e.g. `A-03/A#a-studio`, or a diagnostic step carrying
+ * signId/side/rowId) into the exact physical row in the given project.
+ * A deleted row reports `status: 'deleted'`; it never resolves to the row
+ * that later occupies the same position.
+ */
+export function locate(project, reference) {
+  validateProject(project);
+  return resolveRowRef(project, reference);
+}
+
+export { rowRef };
 
 export function printVersion({ project, revision }) {
   return printSheet(project, revision, signProofs(project), auditGroup(project));

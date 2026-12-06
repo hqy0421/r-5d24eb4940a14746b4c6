@@ -1,4 +1,5 @@
 import { SIDES, rowCopy, venueIndex } from '../venue/model.js';
+import { rowRef } from '../proof/reference.js';
 
 function readIndex(project) {
   const byApproach = new Map();
@@ -37,7 +38,8 @@ function run(index, points, adjacent, start) {
     if (visited.has(station)) return result('loop');
     visited.add(station);
     const choices = (index.byApproach.get(station)?.get(to) ?? []).map(({ sign, side, face, row }) => ({
-      signId: sign.id, side, rowId: row.id, at, from, arrow: row.arrow, next: face.exits[row.arrow],
+      signId: sign.id, side, rowId: row.id, ref: rowRef(sign.id, side, row.id),
+      at, from, arrow: row.arrow, next: face.exits[row.arrow],
       copy: rowCopy(row, points), distance: row.distance
     }));
     if (!choices.length) {

@@ -6,8 +6,9 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { auditGroup, traceRoute } from '../audit/walk.js';
 import { createApp } from '../web/server.js';
-import { createStore, RevisionConflict } from '../projects/workspace.js';
+import { createStore, locate, printVersion, RevisionConflict } from '../projects/workspace.js';
 import { composeFace, signProofs } from '../proof/layout.js';
+import { resolveRowRef, rowRef } from '../proof/reference.js';
 import { InvalidProject, validateProject, venueIndex } from '../venue/model.js';
 
 const raw = await readFile(new URL('../venue/cloud-gallery.json', import.meta.url), 'utf8');
@@ -85,6 +86,74 @@ test('marks an unintended terminal door consistently in trace and group scan', (
   assert.equal(trace.status, 'wrong-door');
   assert(auditGroup(project).findings.some(finding => finding.status === 'wrong-door' &&
     finding.stop.at === 'hall' && finding.start.to === 'studio'));
+});
+
+test('proof references resolve to the same plate face and row after reordering and copy edits', () => {
+  const project = fresh();
+  // A-03/A carries two rows pointing at 陶艺教室-ish targets; reorder the face.
+  const face = project.signs.find(sign => sign.id === 'A-03').faces.A;
+  const before = face.rows.map(row => row.id);
+  face.rows.reverse();
+  const moved = resolveRowRef(project, 'A-03/A#a-studio');
+  assert.equal(moved.status, 'found');
+  assert.equal(moved.location.signId, 'A-03');
+  assert.equal(moved.location.side, 'A');
+  assert.equal(moved.location.rowId, 'a-studio');
+  assert.equal(moved.location.index, face.rows.findIndex(row => row.id === 'a-studio'));
+  assert.deepEqual([...face.rows.map(row => row.id)], [before[1], before[0]]);
+  // Rewriting the printed copy (making it identical to another plate's row) must not move the reference.
+  row(project, 'A-03', 'A', 'a-studio').copyZh = '陶艺教室入口';
+  row(project, 'A-03', 'A', 'a-studio').copyEn = 'Clay Studio Entry';
+  const edited = resolveRowRef(project, { signId: 'A-03', side: 'A', rowId: 'a-studio' });
+  assert.equal(edited.status, 'found');
+  assert.equal(edited.location.index, 1);
+  assert.equal(edited.location.copy.zh, '陶艺教室入口');
+  // The reference travels with the row, not the position: after the reversal 静读角行 is first.
+  const ref = rowRef('A-03', 'A', 'a-studio');
+  assert.equal(ref, 'A-03/A#a-studio');
+});
+
+test('deleting the original row invalidates its reference and never follows the replacement row', () => {
+  const project = fresh();
+  const face = project.signs.find(sign => sign.id === 'A-03').faces.A;
+  const removed = face.rows.splice(1, 1, {
+    id: 'row-new', to: 'quiet', arrow: 'right', distance: 4, copyZh: '静读角', copyEn: 'Quiet Corner'
+  })[0];
+  assert.equal(removed.id, 'a-workshop');
+  assert.equal(face.rows[1].id, 'row-new');
+  const stale = locate(project, 'A-03/A#a-workshop');
+  assert.equal(stale.status, 'deleted');
+  assert.equal(stale.valid, false);
+  assert.equal(stale.location, null);
+  assert.match(stale.message, /已删除/u);
+  // The replacement row in the same slot is a different row and keeps its own reference.
+  const replacement = locate(project, 'A-03/A#row-new');
+  assert.equal(replacement.status, 'found');
+  assert.equal(replacement.location.index, 1);
+  assert.equal(locate(project, 'row-new').status, 'malformed');
+});
+
+test('diagnostic steps expose the proof reference that locates their row', () => {
+  const project = fresh();
+  const trace = traceRoute(project, fromPlaza);
+  for (const step of [...trace.steps, ...trace.alternatives]) {
+    assert.equal(step.ref, rowRef(step.signId, step.side, step.rowId));
+    const found = resolveRowRef(project, step.ref);
+    assert.equal(found.status, 'found');
+    assert.equal(found.location.rowId, step.rowId);
+  }
+  const finding = auditGroup(project).findings.find(item => item.start.from === 'plaza' && item.start.to === 'studio');
+  assert.equal(finding.focus.ref, 'Q-06/B#b-studio');
+  assert.equal(resolveRowRef(project, finding.focus.ref).status, 'found');
+});
+
+test('printed proof sheet and plate summary carry stable row references', () => {
+  const project = fresh();
+  const face = signProofs(project).find(item => item.signId === 'A-03' && item.side === 'A');
+  assert.deepEqual(face.rows.map(item => item.ref), ['A-03/A#a-studio', 'A-03/A#a-workshop']);
+  assert.match(face.svg, /data-ref="A-03\/A#a-studio"/);
+  const sheet = printVersion({ project, revision: 3 });
+  assert.match(sheet, /data-ref="A-03\/A#a-studio"/u);
 });
 
 test('layout applies the physical row gap and measures both scripts independently', () => {

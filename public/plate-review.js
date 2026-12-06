@@ -17,6 +17,7 @@ function showCard(data, jump, host) {
       for (const item of face.warnings) {
         const choice = tag('li');
         choice.append(button(item.name + ' · ' + dimensions[item.issue], () => jump(data.id, face.side, item.row)));
+        if (item.ref) choice.append(tag('code', item.ref, { class: 'row-ref' }));
         list.append(choice);
       }
       icons.append(list);
@@ -29,8 +30,11 @@ function showCard(data, jump, host) {
   overview.append(tag('h3', data.id), totals, geometry);
   if (data.routes.length) {
     overview.append(table(['待核导向', '结果', '重演止点', '经过指示'], data.routes.map(route => {
-      const entries = flex(...route.rows.map(row => button(row.side + ' / ' + row.heading + ' → ' + row.exit,
-        () => jump(data.id, row.side, row.row))));
+      const entries = flex(...route.rows.map(row => {
+        const pick = button(row.side + ' / ' + row.heading + ' → ' + row.exit, () => jump(data.id, row.side, row.row));
+        if (row.ref) pick.title = row.ref;
+        return pick;
+      }));
       return [route.route, outcomes[route.status] ?? route.status, route.stop, entries];
     })));
   }

@@ -17,6 +17,7 @@ const assets = new Map([
   ['/plate-review.js', ['plate-review.js', 'text/javascript']],
   ['/fixtures.js', ['fixtures.js', 'text/javascript']],
   ['/location-tags.js', ['location-tags.js', 'text/javascript']],
+  ['/reference.js', ['../proof/reference.js', 'text/javascript']],
   ['/workshop.css', ['workshop.css', 'text/css']],
   ['/style.css', ['style.css', 'text/css']]
 ]);

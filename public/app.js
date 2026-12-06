@@ -1,4 +1,5 @@
 import { openWorkshop } from './workshop.js';
+import { parseRowRef, rowRef } from './reference.js';
 
 const byId = id => document.getElementById(id);
 const atlas = 'http://www.w3.org/2000/svg';
@@ -69,6 +70,44 @@ function pointList() {
 
 function pointName(id) {
   return state.project.points.find(point => point.id === id)?.zh ?? id;
+}
+
+function rowIdFromRef(text) {
+  const parsed = parseRowRef(String(text ?? '').trim());
+  return parsed && typeof text === 'string' ? parsed : null;
+}
+
+function setReferenceStatus(message, problem = false) {
+  byId('ref-status').textContent = message;
+  byId('ref-status').dataset.error = String(problem);
+}
+
+async function locateReference(text = byId('ref-input').value.trim()) {
+  if (!text) {
+    setReferenceStatus('请输入校样引用，例如 A-03/A#a-studio。', true);
+    return;
+  }
+  if (!rowIdFromRef(text)) {
+    setReferenceStatus('引用格式无法识别，请使用“牌号/印面#行号”。', true);
+    return;
+  }
+  const response = await request('/api/locate', 'POST', { project: state.project, ref: text });
+  const result = await response.json();
+  if (!result.valid) {
+    setReferenceStatus(result.message, true);
+    return;
+  }
+  const { signId, side, rowId, index } = result.location;
+  state.sign = signId;
+  state.side = side;
+  state.focus = rowId;
+  renderMap();
+  renderEditor();
+  renderProofs();
+  const line = byId('editor').querySelector('[data-ref="' + rowRef(signId, side, rowId) + '"]');
+  line?.scrollIntoView({ block: 'center' });
+  line?.querySelector('select')?.focus();
+  setReferenceStatus('已定位 ' + result.ref + ' · ' + result.location.copy.zh + '（第 ' + (index + 1) + ' 行）。');
 }
 
 function neighborsOf(at) {
@@ -176,11 +215,14 @@ function renderLine(sign, side, row, index) {
   const line = node('li');
   line.className = 'line';
   line.dataset.row = row.id;
+  line.dataset.ref = rowRef(sign.id, side, row.id);
   line.dataset.focus = String(state.focus === row.id);
   const first = node('div');
   first.className = 'line-grid';
   const second = node('div');
   second.className = 'copy-grid';
+  const ref = node('span', rowRef(sign.id, side, row.id));
+  ref.className = 'row-ref';
   const to = menu(pointList(), row.to);
   const exits = Object.entries(face.exits).map(([arrow, next]) => [arrow, arrows[arrow] + ' ' + pointName(next)]);
   if (!Object.hasOwn(face.exits, row.arrow)) exits.unshift([row.arrow, arrows[row.arrow] + ' 未配置出口']);
@@ -216,6 +258,7 @@ function renderLine(sign, side, row, index) {
   remove.setAttribute('aria-label', '移除第 ' + (index + 1) + ' 行');
   first.append(control('目标房间', to), control('箭头与出口', direction), control('标示距离 (m)', meters), remove);
   second.append(control('中文印字', cn), control('English copy', en));
+  second.append(ref);
   line.append(first, second);
   return line;
 }
@@ -346,7 +389,16 @@ function renderTrace() {
   for (const step of [...state.trace.steps, ...state.trace.alternatives]) {
     const fragment = step.signId + ' / ' + step.side + ' 面 · ' + pointName(step.from) + ' 来 · ' +
       step.copy.zh + ' / ' + step.copy.en + ' ' + arrows[step.arrow] + ' ' + step.distance + ' m → ' + pointName(step.next);
-    steps.append(node('li', fragment));
+    const reference = node('span', step.ref);
+    reference.className = 'trace-ref';
+    const line = node('li');
+    line.append(reference);
+    line.append(node('span', fragment));
+    line.append(button('定位', () => {
+      byId('ref-input').value = step.ref;
+      action(() => locateReference(step.ref));
+    }));
+    steps.append(line);
   }
   host.append(steps);
 }
@@ -371,7 +423,9 @@ function renderResults() {
       state.trace = finding;
       renderTrace();
       if (finding.focus) {
-        selectSign(finding.focus.signId, finding.focus.side, finding.focus.rowId);
+        const { signId, side, rowId } = finding.focus;
+        byId('ref-input').value = finding.focus.ref ?? rowRef(signId, side, rowId);
+        selectSign(signId, side, rowId);
         byId('editor').querySelector('[data-focus="true"] select')?.focus();
       }
     }));
@@ -419,6 +473,10 @@ async function openProject() {
 }
 
 byId('trace-at').addEventListener('change', () => setApproaches());
+byId('ref-form').addEventListener('submit', event => {
+  event.preventDefault();
+  action(locateReference);
+});
 byId('trace-form').addEventListener('submit', event => {
   event.preventDefault();
   action(() => inspect({ at: byId('trace-at').value, from: byId('trace-from').value, to: byId('trace-to').value }));
@@ -451,6 +509,18 @@ byId('download').addEventListener('click', () => action(async () => {
 openWorkshop(() => state.project ? {
   project: state.project, revision: state.revision, dirty: state.changes !== state.savedChanges,
   jump(sign, side, row = null) {
+    if (row !== null) {
+      const current = state.project.signs.find(item => item.id === sign)?.faces?.[side]?.rows
+        .find(item => item.id === row);
+      if (!current) {
+        selectSign(sign, side);
+        const warning = '引用已失效：' + rowRef(sign, side, row) + ' 原来的指示行已删除。';
+        setReferenceStatus(warning, true);
+        notify(warning, true);
+        byId('editor-heading').scrollIntoView({ block: 'center' });
+        return;
+      }
+    }
     selectSign(sign, side, row);
     byId('editor-heading').scrollIntoView({ block: 'center' });
   },

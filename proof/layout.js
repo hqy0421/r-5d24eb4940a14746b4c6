@@ -1,4 +1,5 @@
 import { ARROWS, SIDES, rowCopy, venueIndex } from '../venue/model.js';
+import { rowRef } from './reference.js';
 
 const ROW_HEIGHT = 29;
 const ARROW_COLUMN = 27;
@@ -34,7 +35,8 @@ export function composeFace(sign, side, points) {
     const enWidth = measuredWidth(copy.en, 7.4);
     const bottom = y + ROW_HEIGHT;
     return {
-      id: row.id, copy, y, bottom, zhWidth, enWidth, arrow: row.arrow, distance: row.distance,
+      id: row.id, ref: rowRef(sign.id, side, row.id), copy, y, bottom, zhWidth, enWidth,
+      arrow: row.arrow, distance: row.distance,
       violations: [
         ...(zhWidth > copyWidth ? ['zh-width'] : []),
         ...(enWidth > copyWidth ? ['en-width'] : []),
@@ -53,7 +55,7 @@ export function faceSvg(layout) {
     const { y, bottom, copy } = row;
     const fill = row.violations.length ? '#9b392a' : '#c8e1da';
     return [
-      '<g data-row="' + escapeMarkup(row.id) + '">',
+      '<g data-row="' + escapeMarkup(row.id) + '" data-ref="' + escapeMarkup(row.ref) + '">',
       '<path d="M ' + margin + ' ' + bottom + ' H ' + (width - margin) + '" stroke="#45706d" stroke-width=".45"/>',
       '<text x="' + (margin + 3) + '" y="' + (y + 20) + '" font-size="17">' + ARROWS[row.arrow] + '</text>',
       '<text x="' + x + '" y="' + (y + 12) + '" font-size="10.5">' + escapeMarkup(copy.zh) + '</text>',
@@ -93,14 +95,18 @@ export function printSheet(project, revision, proofs, audit) {
     const sign = signs.get(face.signId);
     const approaches = sign.faces[face.side].approaches.map(id => points.get(id).zh).join('、');
     const fit = face.rows.flatMap(row => row.violations.map(code =>
-      '<li>' + escapeMarkup(row.copy.zh) + ' · ' + labels[code] + '</li>')).join('');
+      '<li data-ref="' + escapeMarkup(row.ref) + '">' + escapeMarkup(row.copy.zh) + ' · ' + labels[code] + '</li>')).join('');
+    const refs = face.rows.map(row => '<li data-ref="' + escapeMarkup(row.ref) + '">' +
+      escapeMarkup(row.ref + ' · ' + row.copy.zh + ' ' + ARROWS[row.arrow] + ' ' + row.distance + ' m') + '</li>').join('');
     const traces = issues.get(face.signId + '/' + face.side) ?? 0;
     return '<section data-sign="' + escapeMarkup(face.signId) + '" data-side="' + face.side + '">' +
       '<h2>' + escapeMarkup(face.signId) + ' / ' + face.side + ' 面</h2><p>' +
       escapeMarkup(points.get(sign.point).zh + ' · 来路 ' + approaches) + ' · ' + face.width + ' × ' +
       face.height + ' mm · 行距 ' + face.gap + ' mm · 边距 ' + face.margin + ' mm</p>' +
       (traces ? '<p>涉及 ' + traces + ' 条待复核导向</p>' : '') + (fit ? '<ul>' + fit + '</ul>' : '') +
-      '<div class="plate">' + face.svg + '</div></section>';
+      '<div class="plate">' + face.svg + '</div>' +
+      (refs ? '<details class="row-refs"><summary>行引用</summary><ul>' + refs + '</ul></details>' : '') +
+      '</section>';
   }).join('');
   return '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
     '<title>' + escapeMarkup(project.name) + ' · 整套校样</title><style>' +
